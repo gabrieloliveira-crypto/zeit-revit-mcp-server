@@ -10,3 +10,5 @@ wheels/
 .venv
 
 *TODO.md
+# Registro de chamadas do MCP (Zeit)
+log/

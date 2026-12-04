@@ -19,7 +19,9 @@ mcp = FastMCP(
 
 # Configuration
 REVIT_HOST = os.environ.get("REVIT_HOST", "localhost")
-REVIT_PORT = 48884  # Default pyRevit Routes port
+# Default pyRevit Routes port. A second Revit instance binds to 48885, so a
+# second MCP entry ("revit2") sets REVIT_PORT=48885 to talk to that one.
+REVIT_PORT = int(os.environ.get("REVIT_PORT", "48884"))
 BASE_URL = f"http://{REVIT_HOST}:{REVIT_PORT}/revit_mcp"
 
 # Shared HTTP client with keep-alive connection pooling. Reusing a single
@@ -39,6 +41,59 @@ def _get_client() -> httpx.AsyncClient:
     return _http_client
 
 
+# --- ZEIT 2026-12-04: registro de chamadas (um JSON por linha) -------------
+# So metadados: quando, porta, rota, duracao, resultado e tamanho. Nao grava o
+# codigo enviado nem a resposta. Serve para medir uso por ferramenta e tempo.
+# Desligar: REVIT_MCP_LOG=0. Trocar o arquivo: REVIT_MCP_LOG=<caminho>.
+_LOG_ENV = os.environ.get("REVIT_MCP_LOG", "")
+_LOG_PATH = None if _LOG_ENV == "0" else (
+    _LOG_ENV or os.path.join(os.path.dirname(os.path.abspath(__file__)), "log", "chamadas.jsonl")
+)
+
+
+def _log_call(method: str, endpoint: str, started: float, *, status=None, ok=False,
+              size=0, error="", data: Optional[Dict] = None) -> None:
+    """Acrescenta uma linha ao registro. Nunca levanta erro."""
+    if not _LOG_PATH:
+        return
+    try:
+        import json
+        import time
+        from datetime import datetime
+
+        entry = {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "porta": REVIT_PORT,
+            "metodo": method,
+            "rota": endpoint.split("?")[0],
+            "ms": int((time.perf_counter() - started) * 1000),
+            "http": status,
+            "ok": bool(ok),
+            "bytes": int(size),
+        }
+        if error:
+            entry["erro"] = str(error)[:200]
+        if isinstance(data, dict) and "code" in data:
+            entry["codigo_chars"] = len(str(data.get("code") or ""))
+            entry["descricao"] = str(data.get("description") or "")[:60]
+        os.makedirs(os.path.dirname(_LOG_PATH), exist_ok=True)
+        with open(_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _response_ok(response) -> bool:
+    """200 nem sempre e sucesso: a rota pode responder status 'error' ou 'rolled_back'."""
+    if response.status_code != 200:
+        return False
+    try:
+        body = response.json()
+        return not (isinstance(body, dict) and body.get("status") in ("error", "rolled_back"))
+    except Exception:
+        return True
+
+
 async def revit_get(endpoint: str, ctx: Context = None, **kwargs) -> Union[Dict, str]:
     """Simple GET request to Revit API"""
     return await _revit_call("GET", endpoint, ctx=ctx, **kwargs)
@@ -51,9 +106,13 @@ async def revit_post(endpoint: str, data: Dict[str, Any], ctx: Context = None, *
 
 async def revit_image(endpoint: str, ctx: Context = None) -> Union[Image, str]:
     """GET request that returns an Image object"""
+    import time
+    started = time.perf_counter()
     try:
         client = _get_client()
         response = await client.get(endpoint, timeout=60.0)
+        _log_call("GET", endpoint, started, status=response.status_code,
+                  ok=response.status_code == 200, size=len(response.content))
 
         if response.status_code == 200:
             data = response.json()
@@ -62,12 +121,16 @@ async def revit_image(endpoint: str, ctx: Context = None) -> Union[Image, str]:
         else:
             return f"Error: {response.status_code} - {response.text}"
     except Exception as e:
-        return f"Error: {e}"
+        _log_call("GET", endpoint, started, error=type(e).__name__)
+        # ZEIT 2026-12-04: o tipo do erro vai junto; timeout do httpx tem texto vazio.
+        return f"Error: {type(e).__name__}: {e}"
 
 
 async def _revit_call(method: str, endpoint: str, data: Dict = None, ctx: Context = None, 
                      timeout: float = 30.0, params: Dict = None) -> Union[Dict, str]:
     """Internal function handling all HTTP calls"""
+    import time
+    started = time.perf_counter()
     try:
         client = _get_client()
 
@@ -81,9 +144,19 @@ async def _revit_call(method: str, endpoint: str, data: Dict = None, ctx: Contex
                 timeout=timeout,
             )
 
+        _log_call(method, endpoint, started, status=response.status_code,
+                  ok=_response_ok(response), size=len(response.content), data=data)
         return response.json() if response.status_code == 200 else f"Error: {response.status_code} - {response.text}"
     except Exception as e:
-        return f"Error: {e}"
+        _log_call(method, endpoint, started, error=type(e).__name__, data=data)
+        # ZEIT 2026-12-04: antes voltava "Error: " vazio quando estourava o tempo
+        # (ReadTimeout nao tem texto). Agora diz o tipo e avisa que o Revit pode
+        # ainda estar executando a chamada.
+        aviso = ""
+        if isinstance(e, httpx.TimeoutException):
+            aviso = (" (tempo esgotado em {:.0f} s; o Revit pode ainda estar executando: "
+                     "confira o resultado em chamada separada antes de repetir)").format(timeout)
+        return f"Error: {type(e).__name__}: {e}{aviso}"
 
 
 # Register all tools BEFORE the main block
