@@ -4,7 +4,7 @@ Parameters Module for Revit MCP
 Handles reading element properties and setting parameter values
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -274,7 +274,7 @@ def register_parameter_routes(api):
 
             t = DB.Transaction(doc, "Set Parameter via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 # Set value based on storage type
@@ -287,7 +287,7 @@ def register_parameter_routes(api):
                 elif param.StorageType == DB.StorageType.ElementId:
                     param.Set(make_element_id(value))
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 new_value = _get_param_value_display(param, doc)
 

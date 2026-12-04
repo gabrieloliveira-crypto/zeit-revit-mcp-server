@@ -4,7 +4,7 @@ Tags Module for Revit MCP
 Handles element tagging with annotation symbols
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -114,7 +114,7 @@ def register_tag_routes(api):
 
             t = DB.Transaction(doc, "Tag Elements via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 tagged_ids = []
@@ -217,7 +217,7 @@ def register_tag_routes(api):
                             "reason": "Tag failed: {}".format(str(tag_err)),
                         })
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 return routes.make_response(
                     data={

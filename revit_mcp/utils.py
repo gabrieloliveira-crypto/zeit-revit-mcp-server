@@ -12,17 +12,43 @@ class _FailureSwallower(DB.IFailuresPreprocessor):
     failure is present, the transaction is rolled back. Either way the headless
     Routes server keeps running instead of hanging on a dialog."""
 
+    # ZEIT PATCH 2026-12-04: guarda as falhas que causaram o rollback, para a
+    # rota devolver erro em vez de "success" (rollback silencioso).
+    def __init__(self):
+        self.errors = []
+
     def PreprocessFailures(self, failuresAccessor):
         try:
             # Delete all warnings so they don't block (operation continues).
             failuresAccessor.DeleteAllWarnings()
             # If any genuine errors remain, roll back rather than go modal.
+            rollback = False
             for f in failuresAccessor.GetFailureMessages():
                 if f.GetSeverity() == DB.FailureSeverity.Error:
-                    return DB.FailureProcessingResult.ProceedWithRollBack
+                    rollback = True
+                    self._record(f)
+            if rollback:
+                return DB.FailureProcessingResult.ProceedWithRollBack
         except Exception:
             pass
         return DB.FailureProcessingResult.Continue
+
+    def _record(self, failure):
+        """Best-effort: description and failing element ids of one failure."""
+        item = {"description": "", "element_ids": []}
+        try:
+            item["description"] = failure.GetDescriptionText()
+        except Exception:
+            pass
+        try:
+            for eid in failure.GetFailingElementIds():
+                value = getattr(eid, "Value", None)
+                if value is None:
+                    value = getattr(eid, "IntegerValue", None)
+                item["element_ids"].append(int(value))
+        except Exception:
+            pass
+        self.errors.append(item)
 
 
 def suppress_warnings(transaction):
@@ -35,15 +61,62 @@ def suppress_warnings(transaction):
 
     Warnings are auto-deleted (operation proceeds); errors roll the transaction
     back cleanly. Call right after transaction.Start(). Best-effort — never raises.
+
+    Returns the failure preprocessor (its ``errors`` list tells what caused a
+    rollback), or None if it could not be installed.
     """
     try:
+        swallower = _FailureSwallower()
         opts = transaction.GetFailureHandlingOptions()
         opts.SetForcedModalHandling(False)
         opts.SetClearAfterRollback(True)
-        opts.SetFailuresPreprocessor(_FailureSwallower())
+        opts.SetFailuresPreprocessor(swallower)
         transaction.SetFailureHandlingOptions(opts)
+        return swallower
     except Exception:
-        pass
+        return None
+
+
+class RollbackError(Exception):
+    """ZEIT PATCH 2026-12-04: o Revit recusou o commit e desfez a transacao."""
+
+
+def _ascii(text):
+    """Texto sem acento, para a mensagem de erro atravessar o transporte."""
+    try:
+        import unicodedata
+        text = unicodedata.normalize("NFKD", unicode(text))  # noqa: F821 (IronPython 2)
+        return "".join(c for c in text if ord(c) < 128)
+    except Exception:
+        try:
+            return "".join(c for c in text if ord(c) < 128)
+        except Exception:
+            return ""
+
+
+def commit_checked(transaction, swallower=None):
+    """Commit que nao mente: levanta RollbackError se o Revit desfez a transacao.
+
+    ZEIT PATCH 2026-12-04. Usar no lugar de transaction.Commit(), passando o
+    retorno de suppress_warnings(). Sem isto, uma falha de severidade Error faz
+    rollback e a rota ainda responde "success".
+    """
+    status = transaction.Commit()
+    failures = list(getattr(swallower, "errors", None) or [])
+    if status == DB.TransactionStatus.Committed and not failures:
+        return status
+    parts = []
+    for item in failures:
+        ids = ", ".join(str(i) for i in item.get("element_ids", []))
+        parts.append(
+            "{} (ids: {})".format(_ascii(item.get("description", "")), ids or "-")
+        )
+    raise RollbackError(
+        "ROLLBACK: o Revit recusou o commit e desfez TUDO desta chamada; nada "
+        "foi gravado no modelo. Status: {}. Falhas: {}".format(
+            status, " | ".join(parts) or "nao informadas"
+        )
+    )
 
 
 def normalize_string(text):

@@ -4,7 +4,7 @@ MEP Module for Revit MCP
 Handles duct, pipe, and MEP system creation
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -126,7 +126,7 @@ def register_mep_routes(api):
 
             t = DB.Transaction(doc, "Create Duct via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 sys_type_id = target_system_type.Id if target_system_type else DB.ElementId.InvalidElementId
@@ -159,7 +159,7 @@ def register_mep_routes(api):
                     if h_param and not h_param.IsReadOnly:
                         h_param.Set(float(height) * MM_TO_FEET)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 return routes.make_response(
                     data={
@@ -290,7 +290,7 @@ def register_mep_routes(api):
 
             t = DB.Transaction(doc, "Create Pipe via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 sys_type_id = target_system_type.Id if target_system_type else DB.ElementId.InvalidElementId
@@ -310,7 +310,7 @@ def register_mep_routes(api):
                     if d_param and not d_param.IsReadOnly:
                         d_param.Set(float(diameter) * MM_TO_FEET)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 return routes.make_response(
                     data={
@@ -382,7 +382,7 @@ def register_mep_routes(api):
 
             t = DB.Transaction(doc, "Create MEP System via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 new_system = None
@@ -470,7 +470,7 @@ def register_mep_routes(api):
                     if name_param and not name_param.IsReadOnly:
                         name_param.Set(system_name)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 if new_system:
                     return routes.make_response(

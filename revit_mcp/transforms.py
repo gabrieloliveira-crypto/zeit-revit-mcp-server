@@ -4,7 +4,7 @@ Transforms Module for Revit MCP
 Handles move, copy, rotate, and mirror operations on elements
 """
 
-from utils import get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 from System.Collections.Generic import List
 import json
@@ -70,7 +70,7 @@ def register_transform_routes(api):
 
             t = DB.Transaction(doc, "Transform Elements via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 new_element_ids = []
@@ -172,7 +172,7 @@ def register_transform_routes(api):
                     for eid in elem_id_list:
                         DB.ElementTransformUtils.MirrorElement(doc, eid, plane)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 result = {
                     "status": "success",

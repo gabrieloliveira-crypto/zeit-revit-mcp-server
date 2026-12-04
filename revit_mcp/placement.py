@@ -4,7 +4,7 @@ Placement Module for Revit MCP
 Handles family placement and element creation functionality
 """
 
-from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings
+from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import os
@@ -178,7 +178,7 @@ def register_placement_routes(api):
             transaction_name = "Place Family Instance via MCP"
             t = DB.Transaction(doc, transaction_name)
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 # Ensure the symbol is activated
@@ -339,7 +339,7 @@ def register_placement_routes(api):
                             "{} (error: {})".format(param_name, str(param_error))
                         )
 
-                t.Commit()
+                commit_checked(t, _sw_t)
                 logger.info("Transaction committed successfully")
 
                 # Get actual placed location (may differ due to level constraints).

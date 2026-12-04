@@ -49,7 +49,7 @@ def register_code_execution_routes(api):
             # Create a transaction for any model modifications
             t = DB.Transaction(doc, "MCP Code Execution: {}".format(description))
             t.Start()
-            suppress_warnings(t)
+            swallower = suppress_warnings(t)
 
             try:
                 # Capture stdout to return any print statements
@@ -88,7 +88,31 @@ def register_code_execution_routes(api):
                 captured_output.close()
 
                 # Commit the transaction
-                t.Commit()
+                commit_status = t.Commit()
+
+                # ZEIT PATCH 2026-12-04: o Revit pode recusar o commit (falha de
+                # severidade Error -> rollback). Antes a rota respondia "success"
+                # mesmo assim; agora devolve erro com o motivo.
+                failures = list(getattr(swallower, "errors", None) or [])
+                if commit_status != DB.TransactionStatus.Committed or failures:
+                    logger.error(
+                        "Commit rolled back: {} ({})".format(commit_status, failures)
+                    )
+                    return routes.make_response(
+                        data={
+                            "status": "rolled_back",
+                            "error": (
+                                "ROLLBACK: o Revit recusou o commit e desfez TUDO "
+                                "desta chamada. Nada foi gravado no modelo."
+                            ),
+                            "transaction_status": str(commit_status),
+                            "failures": failures,
+                            "description": description,
+                            "output_before_rollback": output,
+                            "code_attempted": code_to_execute,
+                        },
+                        status=500,
+                    )
 
                 return routes.make_response(
                     data={

@@ -4,7 +4,7 @@ Annotation Module for Revit MCP
 Handles dimensions and wall tagging
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -126,7 +126,7 @@ def register_annotation_routes(api):
 
             t = DB.Transaction(doc, "Create Dimensions via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 created = []
@@ -181,7 +181,7 @@ def register_annotation_routes(api):
                         "value": dim_value or "N/A",
                     })
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 message = "Created {} dimension annotation{} in the current view".format(
                     len(created),
@@ -291,7 +291,7 @@ def register_annotation_routes(api):
 
             t = DB.Transaction(doc, "Tag Walls via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 tags_placed = 0
@@ -351,7 +351,7 @@ def register_annotation_routes(api):
                         skipped.append({"wall_id": wall_id_val, "reason": reason})
                         continue
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 walls_total = len(walls)
                 message = "Tagged {} wall{} ({} already tagged, {} failed, {} total in view)".format(

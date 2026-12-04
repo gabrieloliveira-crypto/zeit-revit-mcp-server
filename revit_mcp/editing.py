@@ -4,7 +4,7 @@ Editing Module for Revit MCP
 Handles element deletion, modification, and selection retrieval
 """
 
-from utils import get_element_name, make_element_id, get_element_id_value, suppress_warnings
+from utils import get_element_name, make_element_id, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -54,7 +54,7 @@ def register_editing_routes(api):
             # Delete in a single transaction
             t = DB.Transaction(doc, "Delete Elements via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 deleted_ids = []
@@ -73,7 +73,7 @@ def register_editing_routes(api):
                             if del_id_int != primary_id and del_id_int not in cascaded_ids:
                                 cascaded_ids.append(del_id_int)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 # Remove primary IDs from cascaded list
                 cascaded_ids = [cid for cid in cascaded_ids if cid not in deleted_ids]
@@ -151,7 +151,7 @@ def register_editing_routes(api):
             # Start transaction
             t = DB.Transaction(doc, "Modify Element via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 changes = []
@@ -225,7 +225,7 @@ def register_editing_routes(api):
                             "reason": "set failed: {}".format(str(set_err)),
                         })
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 message = "Modified {} parameter{} on element {}".format(
                     len(changes),

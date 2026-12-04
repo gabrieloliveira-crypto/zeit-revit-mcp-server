@@ -4,7 +4,7 @@ Detail Module for Revit MCP
 Handles detail line creation for view-specific annotation
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -91,7 +91,7 @@ def register_detail_routes(api):
 
             t = DB.Transaction(doc, "Create Detail Line via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 detail_curve = doc.Create.NewDetailCurve(target_view, line)
@@ -126,7 +126,7 @@ def register_detail_routes(api):
                     except Exception as style_err:
                         logger.debug("Could not set line style: {}".format(str(style_err)))
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 actual_view_name = get_element_name(target_view)
 

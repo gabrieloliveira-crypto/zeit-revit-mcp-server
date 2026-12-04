@@ -4,7 +4,7 @@ Rooms Module for Revit MCP
 Handles room creation and room separation lines
 """
 
-from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings
+from utils import get_element_name, get_element_id_value, make_element_id, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 from System.Collections.Generic import List
 import json
@@ -70,7 +70,7 @@ def register_room_routes(api):
 
             t = DB.Transaction(doc, "Create Room via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 location = data.get("location")
@@ -103,7 +103,7 @@ def register_room_routes(api):
                     if number_param and not number_param.IsReadOnly:
                         number_param.Set(room_number)
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 # Get area after commit
                 area = 0.0
@@ -223,7 +223,7 @@ def register_room_routes(api):
 
             t = DB.Transaction(doc, "Create Room Separation Lines via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 created_ids = []
@@ -264,7 +264,7 @@ def register_room_routes(api):
                     for elem in separator:
                         created_ids.append(get_element_id_value(elem))
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 return routes.make_response(
                     data={

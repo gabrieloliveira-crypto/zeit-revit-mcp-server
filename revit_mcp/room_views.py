@@ -17,6 +17,7 @@ from utils import (
     make_element_id,
     sanitize_string,
     suppress_warnings,
+    commit_checked,
 )
 from System.Collections.Generic import List
 import System
@@ -646,7 +647,7 @@ def _handle_room_views(doc, request):
     try:
         t1 = DB.Transaction(doc, "MCP room views: create")
         t1.Start()
-        suppress_warnings(t1)
+        _sw_t1 = suppress_warnings(t1)
         try:
             if level is None:
                 raise Exception("Room has no level; cannot create plan views")
@@ -666,7 +667,7 @@ def _handle_room_views(doc, request):
                     pass
                 _configure_view(v, crop_min, crop_max, cut_m, top_m)
                 created[tag] = v
-            t1.Commit()
+            commit_checked(t1, _sw_t1)
         except Exception as e:
             if t1.HasStarted() and not t1.HasEnded():
                 t1.RollBack()
@@ -680,14 +681,14 @@ def _handle_room_views(doc, request):
 
         t2 = DB.Transaction(doc, "MCP room views: cleanup")
         t2.Start()
-        suppress_warnings(t2)
+        _sw_t2 = suppress_warnings(t2)
         try:
             ids = List[DB.ElementId]()
             for v in created.values():
                 ids.Add(v.Id)
             if ids.Count > 0:
                 doc.Delete(ids)
-            t2.Commit()
+            commit_checked(t2, _sw_t2)
         except Exception:
             if t2.HasStarted() and not t2.HasEnded():
                 t2.RollBack()

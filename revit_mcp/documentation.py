@@ -4,7 +4,7 @@ Documentation Module for Revit MCP
 Handles sheet creation, schedule creation, and document export
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -80,7 +80,7 @@ def register_documentation_routes(api):
 
             t = DB.Transaction(doc, "Create Sheet via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 # Activate title block
@@ -96,7 +96,7 @@ def register_documentation_routes(api):
                 if sheet_name:
                     new_sheet.Name = sheet_name
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 tb_name = get_element_name(target_tb)
 
@@ -166,7 +166,7 @@ def register_documentation_routes(api):
 
             t = DB.Transaction(doc, "Create Schedule via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 # Create the schedule
@@ -224,7 +224,7 @@ def register_documentation_routes(api):
                 except Exception:
                     pass
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 # Get category display name
                 cat_display = category_str.replace("OST_", "").lower()
@@ -340,7 +340,7 @@ def register_documentation_routes(api):
 
             t = DB.Transaction(doc, "Export Document via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 file_path = ""
@@ -431,7 +431,7 @@ def register_documentation_routes(api):
                             status=500,
                         )
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 # Get file size
                 try:

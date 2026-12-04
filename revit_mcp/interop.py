@@ -4,7 +4,7 @@ Interop Module for Revit MCP
 Handles IFC export and external file linking/importing
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import clr
 import json
@@ -90,11 +90,11 @@ def register_interop_routes(api):
 
             t = DB.Transaction(doc, "Export IFC via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 doc.Export(output_dir or ".", file_name, ifc_options)
-                t.Commit()
+                commit_checked(t, _sw_t)
             except Exception as tx_error:
                 if t.HasStarted() and not t.HasEnded():
                     t.RollBack()
@@ -158,7 +158,7 @@ def register_interop_routes(api):
 
             t = DB.Transaction(doc, "Link/Import File via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 result_id = None
@@ -214,7 +214,7 @@ def register_interop_routes(api):
                         status=400,
                     )
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 return routes.make_response(
                     data={

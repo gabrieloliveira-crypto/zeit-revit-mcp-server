@@ -4,7 +4,7 @@ Structure Module for Revit MCP
 Handles grid creation and structural framing placement
 """
 
-from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings
+from utils import get_element_name, find_family_symbol_safely, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -42,7 +42,7 @@ def register_structure_routes(api):
 
             t = DB.Transaction(doc, "Create Grids via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 created = []
@@ -87,7 +87,7 @@ def register_structure_routes(api):
                         "name": grid_name,
                     })
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 message = "Created {} grid line{}".format(
                     len(created),
@@ -161,7 +161,7 @@ def register_structure_routes(api):
 
             t = DB.Transaction(doc, "Create Structural Framing via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 created = []
@@ -262,7 +262,7 @@ def register_structure_routes(api):
                         "level": beam_level,
                     })
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 level_msg = ""
                 if created and created[0].get("level"):

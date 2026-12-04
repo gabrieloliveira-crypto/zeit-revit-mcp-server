@@ -4,7 +4,7 @@ Color management functionality for Revit elements
 Provides tools for color splashing elements based on parameter values
 """
 
-from utils import get_element_id_value, suppress_warnings
+from utils import get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, DB
 import json
 import logging
@@ -778,7 +778,7 @@ def color_elements_by_parameter(
 
         with DB.Transaction(doc, "Color Elements by Parameter") as t:
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             # Ensure we have enough colors
             if len(colors) < value_count:
@@ -860,7 +860,7 @@ def color_elements_by_parameter(
                             e,
                         )
 
-            t.Commit()
+            commit_checked(t, _sw_t)
 
         result = {
             "status": "success",
@@ -942,7 +942,7 @@ def clear_element_colors(doc, category_name):
 
         with DB.Transaction(doc, "Clear Element Colors") as t:
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             # Clear overrides for each element in active view
             for element in elements:
@@ -978,7 +978,7 @@ def clear_element_colors(doc, category_name):
                         e,
                     )
 
-            t.Commit()
+            commit_checked(t, _sw_t)
 
         return {
             "status": "success",

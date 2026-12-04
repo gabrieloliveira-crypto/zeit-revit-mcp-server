@@ -4,7 +4,7 @@ View Management Module for Revit MCP
 Handles view creation and active view switching
 """
 
-from utils import get_element_name, get_element_id_value, suppress_warnings
+from utils import get_element_name, get_element_id_value, suppress_warnings, commit_checked
 from pyrevit import routes, revit, DB
 import json
 import traceback
@@ -46,7 +46,7 @@ def register_view_management_routes(api):
 
             t = DB.Transaction(doc, "Create View via MCP")
             t.Start()
-            suppress_warnings(t)
+            _sw_t = suppress_warnings(t)
 
             try:
                 new_view = None
@@ -273,7 +273,7 @@ def register_view_management_routes(api):
                 if new_view:
                     new_view.Name = name
 
-                t.Commit()
+                commit_checked(t, _sw_t)
 
                 actual_type = ""
                 try:
